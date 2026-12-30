@@ -86,7 +86,7 @@ media/     one screenshot per scene, a preview and the full video
 ## Tested on
 
 VICE 3.7.1, PAL: from start to loop as a 16 KB C16 and as a Plus/4, and the tape
-image on the 16 KB C16. It has **not** been tried on real hardware.
+image on the 16 KB C16.
 
 Tested on a real Commodore 16.
 
