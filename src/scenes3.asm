@@ -16,8 +16,11 @@ EDL     = $0780                 ; left and right end of every line
 EDR     = $0280
 PL      = $0700                 ; Obsidian: pixel -> address, what to keep
 PH      = $0740
+PHB     = $0640                 ; the same for the other picture
 ML      = $16c0
 MRN     = $1620
+CE      = $0600                 ; where the column of a pixel is in CH
+CH      = $0246                 ; "sta column,y" sixteen times, from the right
 
 mk3d    ldx #0                  ; tables for plotting
 _l      txa
@@ -77,9 +80,11 @@ _l      txa
         inx
         bne -
         dex
-        stx YT+108+80
         lda #>CSB
         sta buf
+        stx cllo                ; ($ff)
+        lda #95
+        sta clhi
         lda #0                  ; blank character, both sets
 setblk  ldx #7
 -       sta CSA+BLANK*8,x
@@ -145,17 +150,23 @@ flip    jsr swap
         inx
         inx
         inx
-        cpx #48
+        cpx #39
         bne -
         lda #0
-        ldx #95
-_w      .for i := 0, i < 16, i += 1
+        ldx clhi
+_w      .for i := 2, i < 15, i += 1   ; (nothing is ever drawn further out)
         sta CSA+i*96,x
         .next
         dex
-        bpl _w
+        cpx cllo
+        bne _w
         rts
 
+trim    lda #88                 ; objects stay within these rows
+        sta clhi
+        lda #7
+        sta cllo
+        rts
 swap    lda buf
         sta s13
         eor #>(CSA^CSB)
@@ -560,7 +571,7 @@ _norm   jsr halve               ; light from above left, before us
 _nx     dex
         bpl _l
         rts
-persp   .byte 33,31,29,28,27,26,24,23,23,22,21,20,19,19,18,18
+persp   .byte 28,27,25,24,23,22,21,20,20,19,18,17,16,16,15,15
 
 ; A * Y, signed, both within 63: result times 2/63
 mulay   sta pk
@@ -589,7 +600,10 @@ i_obsi  jsr blackout
         lda TLO,y
         sta PL,x
         lda THI,y
+        ora #>CSA
         sta PH,x
+        eor #>(CSA^CSB)
+        sta PHB,x               ; (over what has been read of TLO)
         txa
         and #3
         tay
@@ -599,6 +613,21 @@ i_obsi  jsr blackout
         sta MRN,x
         dex
         bpl -
+        ldx #63
+-       txa
+        lsr a
+        lsr a
+        sta t
+        asl a
+        adc t
+        eor #$ff
+        adc #<CH+46             ; (carry is clear)
+        sta CE,x
+        dex
+        bpl -
+        lda #$60
+        sta CH+48
+        jsr trim
         inx
         jsr obcol
         jsr flip
@@ -608,7 +637,7 @@ i_obsi  jsr blackout
         jsr show
         lda #<k_obsi
         ldx #>k_obsi
-        ldy #105
+        ldy #103
         jmp setkern
 ; the reflection: rows of characters in the opposite order
 _mirror ldx #0
@@ -625,9 +654,9 @@ _c      stx t
         asl a
         asl a
  
-        adc #11
+        adc #10                 ; (the last row is always empty)
         sta t2
-        ldx #10
+        ldx #6
 _r      ldy #0
         lda t2
         sta (p),y
@@ -638,7 +667,10 @@ _r      ldy #0
         sbc #4
         sta p+1
         lda #$29
-        sta (p),y
+        cpx #4
+        bcs +
+        lda #$09                ; darker further down
++       sta (p),y
         pla
         sta p+1
         jsr p40
@@ -658,11 +690,29 @@ obcol   stx u3
         lda obc3,x
         ldx #12
         jmp window
-obc1    .byte $16,$12
-obc2    .byte $46,$48
 obc3    .byte $7e,$7f
 
-f_obsi  lda bar
+f_obsi  lda #0                  ; the code that fills lines, for this picture
+        sta p
+        lda buf
+        sta p+1
+        ldx #45
+-       lda #$99
+        sta CH,x
+        lda p
+        sta CH+1,x
+        clc
+        adc #96
+        sta p
+        lda p+1
+        sta CH+2,x
+        adc #0
+        sta p+1
+        dex
+        dex
+        dex
+        bpl -
+        lda bar
         lsr a
         lsr a
         lsr a
@@ -755,7 +805,8 @@ _e      lda (s),y
         lda RVX,x
         lsr a
         sta ex
-        lda RVY,x
+        lda RVY,x               ; lines in pairs: half the work
+        and #$fe
         sta ey
         cmp ymin
         bcs +
@@ -774,6 +825,7 @@ _e      lda (s),y
         lsr a
         sta fx
         lda RVY,x
+        and #$fe
         sta fy
         jsr edge
         ldy cnt
@@ -800,6 +852,7 @@ _down   stx _st+1
         lda fy
         sec
         sbc ey
+        lsr a
         sta edy
         lsr a
         sta err
@@ -818,10 +871,10 @@ _down   stx _st+1
 _l      txa
 _st     sta EDL,y
         iny
+        iny
         cpy fy
         beq edgex
-        lda err
-        clc
+        lda err                 ; (carry is clear)
         adc edx
         cmp edy
         bcc _s
@@ -833,6 +886,18 @@ _s      sta err
         txa
         bcc _st                 ; (always)
 
+; both ends of a line in pattern \1.  Faces never overlap, so "ora" will do.
+edges   .macro
+        lda \1
+        and t
+        ora (q),y
+        sta (q),y
+        lda \1
+        and t5
+        ora (p),y
+        sta (p),y
+        lda \1
+        .endm
 ; fill the lines with the face's shade
 fill    ldx u1
         lda RVS,x
@@ -845,101 +910,74 @@ fill    ldx u1
         lsr a
         lsr a
         tax
-        lda obs0,x
-        sta pat
-        lda obs1,x
+        lda obs0,x              ; (one table is the other plus a difference)
         sta pat+1
-        lda buf                 ; high bytes of the fast part
-        ldx #0
--       lda _w+2,x
-        and #7
-        ora buf
-        sta _w+2,x
-        txa
-        clc
-        adc #6
-        tax
-        cpx #96
-        bne -
+        eor obs1,x
+        sta pat
+        lda buf                 ; which table of high bytes: page 7 or 6
+        lsr a
+        lsr a
+        lsr a
+        eor #7^2
+        sta _h1+2
+        sta _h2+2               ; ($073f and $063f)
         ldy ymin
         bpl _go                 ; (always)
+_no     iny
 _nl     iny
 _go     cpy ymax
         bcc +
         rts
-+       lda pat                 ; every other line has the other pattern
-        eor pat+1
-        sta pat
-        ldx EDL,y
-        lda EDR,y
-        sta t
-        cpx t
-        bcs _nl
++       lda EDL,y
+        cmp EDR,y
+        bcs _no
+        tax
         lda PL,x                ; left end
         sta p
-        lda PH,x
-        ora buf
+_h1     lda PH,x
         sta p+1
         lda ML,x
         sta t5
-        txa
-        lsr a
-        lsr a
+        lda CE,x
         sta t4
-        ldx t                   ; right end
-        dex
-        txa
-        lsr a
-        lsr a
-        sta t3
-        sec
-        sbc t4
-        beq _one
-        sta t2
-        lda PL,x
+        ldx EDR,y               ; right end, and one back
+        lda PL-1,x
         sta q
-        lda PH,x
-        ora buf
+_h2     lda PH-1,x
         sta q+1
-        lda (q),y
-        eor pat
-        and MRN,x
-        eor pat
-        sta (q),y
-        lda (p),y
-        eor pat
-        and t5
-        eor pat
-        sta (p),y
-        ldx t3                  ; whole characters between: jump over
-        lda jmpt,x              ; 16-t3 of the sixteen
+        lda MRN-1,x
+        sta t
+        lda CE-1,x
+        cmp t4
+        beq _one
+        adc #3                  ; whole characters between: from here
         sta _j+1
-        lda pat
-        ldx t2
-        dex
-        beq _wx
-        clv
-_j      bvc *
-_w      .for i := 15, i >= 0, i -= 1
-        sta CSA+i*96,y
-        dex
-        beq _wx
-        .next
-_wx     jmp _nl
-_one    lda t5
-        ora MRN,x
-        sta t5
-        lda (p),y
-        eor pat
+        sta _j2+1
+        ldx t4                  ; to there
+        lda #$60
+        sta CH&$ff00,x
+        #edges pat              ; two lines alike, but for the pattern
+_j      jsr CH
+        iny
+        #edges pat+1
+_j2     jsr CH
+        lda #$99                ; (X is still the left end)
+        sta CH&$ff00,x
+        bne _nl
+_one    lda t
         and t5
-        eor pat
+        sta t5
+        and pat
+        ora (p),y
+        sta (p),y
+        iny
+        lda pat+1
+        and t5
+        ora (p),y
         sta (p),y
         jmp _nl
-jmpt    .for i := 0, i < 16, i += 1
-        .byte 96-i*6
-        .next
-rmsk    .byte $3f,$0f,$03,$00
-lmsk    .byte $00,$c0,$f0,$fc
+rmsk    .byte $c0,$f0,$fc,$ff
+lmsk    .byte $ff,$3f,$0f,$03
 obs0    .byte $11,$55,$55,$66,$aa,$bb,$ff,$ff
 obs1    .byte $55,$00,$cc,$ff,$00,$55,$00,$00   ; difference of odd lines
 obf     .byte <cuf,<gef
@@ -952,38 +990,72 @@ k_obsi  pha
         pha
         tya
         pha
-        ldy #107
--       cpy $ff1d
-        bne -
-        lda #6                  ; so that the next line is line 7
-        sta $ff1f
+        lda frames
+        and #31                 ; (the ripples repeat)
+        sta _r+1
+        adc #2
+        sta _r2+1
+        ldx #105
+-       cpx $ff1d               ; a wait must end when its line has already
+        bcs -                   ; gone by, or it takes a whole frame
         ldx u3
-        lda obm1,x
-        sta $ff16
-        lda obm2,x
-        sta $ff17
-        ldy frames
-        ldx #108                ; (on two lines of eight the TED leaves so
-        lda YT,x                ; little time that every cycle counts here)
-_l      cpx $ff1d
-        bne _l
-        sta $ff1f
-        lda RIP,y
+        lda obkr,x
+        sta @w krow             ; (one cycle more)
+        lda $ff1e               ; Up to seven cycles late: the TED's own
+        lsr a                   ; counter says how many.  From here on every
+        lsr a                   ; write hits the same cycle in every frame.
+        and #7
+        sta _b+1
+_b      bpl *
+        .byte $c9,$c9,$c9,$c9,$c9,$c5,$ea
+        jsr obfade
+        nop
+        nop
+        bit t
+        ldx #0
+_row    lda #7                  ; Two lines in eight leave 14 cycles, and
+        sta $ff1f               ; exactly 14 cycles go by to the next store.
+        .fill OBN5,$ea
+_r2     lda RIP+2,x
         sta $ff07
-        iny
+        ldy #6
+        sty $ff1f
+        jsr obfade
         inx
-        lda YT,x
-        bpl _l
+        inx
+        inx
+        sec
+        lda #OBW2
+-       sbc #1
+        bpl -
+        .fill OBN2,$ea
+        ldy #5
+_n      sty $ff1f               ; the line after the TED's own step, and before
+        beq _e                  ; it fetches: never while the line is seen
+_r      lda RIP,x
+        sta $ff07
+        inx
+        lda #OBW3
+-       sbc #1
+        bpl -
+        bit t
+        dey
+        bpl _n                  ; (always)
+_e      .fill OBN4,$ea
+        cpx #48
+        bne _row
         lda #$98
         sta $ff07
-        ldx u3
-        lda obc1,x
-        sta $ff16
-        lda obc2,x
-        sta $ff17
+        jsr obfade              ; the object's own colours again
         jmp kend
-obm1    .byte $06,$02
-obm2    .byte $26,$28
+obfade  dec krow                ; the next pair of colours
+        ldy krow
+        lda F16,y
+        sta $ff16
+        lda F17,y
+        sta $ff17
+        rts
+obkr    .byte 8,16
 
 ; ---- 11. AFTERGLOW ---------------------------------------------------------
 i_aftr  jsr blackout
@@ -1018,6 +1090,7 @@ i_aftr  jsr blackout
         jsr window
         lda #0
         sta txa_
+        jsr trim
         jsr flip
         jsr flip
         lda #$88
@@ -1116,13 +1189,15 @@ line    lda fx                  ; always to the right
         inc t2
         lsr a
         sta err
+        ldx t2
 _fl     lda (p),y
         ora t
         sta (p),y
-        dec t2
+        dex
         beq _x
-        jsr _right
-        lda err
+        lsr t
+        bcs _nc
+_f2     lda err
         sec
         sbc edy
         bcs +
@@ -1130,6 +1205,14 @@ _fl     lda (p),y
 _a      iny
 +       sta err
         jmp _fl
+_nc     ror t                   ; next character
+        lda p
+        clc
+        adc #96
+        sta p
+        bcc _f2
+        inc p+1
+        bne _f2                 ; (always)
 _steep  lda edy
         sta t2
         inc t2
@@ -1192,17 +1275,17 @@ k_aftr  pha
         bpl -
         #wline 131
         ldy #0
-        ldx #132
+        ldx #131
         lda #7
 _l      cpx $ff1d
-        bne _l
+        bcs _l
         sta $ff1f
         lda tb,y
         sta $ff07
         iny
         inx
-        lda YT,x
-        cpx #140
+        lda YT+1,x
+        cpx #139
         bne _l
         #wline 140
         lda #$88
@@ -1521,14 +1604,14 @@ k_embe  pha
         asl a
         and #63
         tax
-        ldy #KE
+        ldy #KE-1
 _l      lda FT,x
 -       cpy $ff1d
-        bne -
+        bcs -
         sta $ff15
         inx
         iny
-        cpy #KE+74
+        cpy #KE+73
         bne _l
         lda #0
         sta $ff15

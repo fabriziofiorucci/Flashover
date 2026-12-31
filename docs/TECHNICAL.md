@@ -18,7 +18,7 @@ returns to BASIC.
 bytes and the packed demo. The unpacker runs in the tape buffer. It first moves
 the packed data to the top of memory, then unpacks upwards from `$1b00`, over the
 data it has already read. The format is a byte-aligned LZ with an optimal parse,
-written by `tools/pack.py`: 9393 bytes become 8056.
+written by `tools/pack.py`: 9462 bytes become 8157.
 
 | Address | Use |
 |---|---|
@@ -84,6 +84,22 @@ screen. Every two lines, the processor draws one more eight-pixel ribbon into it
 What was drawn earlier stays below, so the ribbons seem to hang in front of each
 other. The picture needs hardly more memory than a single line.
 
+### Waiting for a line
+
+Every wait compares with "has this line gone by", never with "is this the line".
+On two lines out of eight the TED takes most of the cycles, so a loop can miss a
+line. A wait for the exact number then lasts until the next frame comes round, and
+the picture and the music both stand still for that long. Earlier versions did this
+in Meltdown and Obsidian: on a real C16 the reflection stuttered and the music
+slowed down.
+
+Obsidian's reflection needs more than that. It sets the TED's line counter
+(`$ff1f`) on every line, and a store that comes a few cycles early or late shows
+the wrong line or moves the whole reflection by eight. So `k_obsi` waits only once,
+reads the TED's horizontal counter (`$ff1e`) to take out the last few cycles of
+difference, and then counts cycles. Every store falls on the same cycle of its
+line: after the TED's own step to the next line, and before it fetches characters.
+
 ### 40 x 50 colours
 
 A colour fetch can be forced by moving the vertical scroll. An interrupt every
@@ -118,7 +134,11 @@ characters 0-127 solid blocks, so in Magma even a wrong one would look right.
   only in sign, so ten angles give twenty dots.
 - **Obsidian** drops the faces that point away, shades the others by the angle of
   their normal, and fills them with dither patterns. The reflection uses the same
-  characters in opposite order, from a character set flipped line by line.
+  characters in opposite order, from a character set flipped line by line, and
+  fades out in three steps.
+- To keep Obsidian fast, faces are filled two lines at a time. The code that fills
+  whole characters is a row of `sta column,y`, written anew for every picture. It is
+  entered at the left end of the line, and an `rts` is put in at the right end.
 - The gem and the cube in **Afterglow** are the same models as wireframes.
 
 ### Ember wave
@@ -153,13 +173,13 @@ the interrupts behind them, always run at 50.
 | Eruption | 12 | 50 |
 | Magma | 12 | 35 |
 | Sparks | 10 | 25 |
-| Obsidian | 16 | 15 |
+| Obsidian | 16 | 23 |
 | Ember wave | 12 | 22 |
 | Twister | 8 | 50 |
-| The vent | 12 | 38 |
+| The vent | 12 | 37 |
 | Wildfire | 8 | 25 |
 | Curtain | 8 | 50 |
-| Afterglow | 12 | 17 |
+| Afterglow | 12 | 25 |
 
 ## Source files
 

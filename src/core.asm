@@ -121,6 +121,9 @@ u7      .byte ?
 u8      .byte ?
 loops   .byte ?
 tb      .fill 16
+clhi    .byte ?                 ; rows that flip clears: from, down to but not
+cllo    .byte ?
+krow    .byte ?                 ; rows of the reflection to come
 fsx     .byte ?                 ; X, kept by flik
 ZTAB
         .endv
@@ -128,11 +131,11 @@ ZTAB
 wline   .macro
 -       lda $ff1d
         cmp #\1
-        bne -
+        bcc -
         .endm
 
 * = ORG
-; the texts live at the bottom of the stack
+; the texts and two small tables live at the bottom of the stack
 txtsrc  .logical $0100
 text1   .text " flashover  eleven scenes  16 kilobytes  no sprites  "
         .byte 0
@@ -140,9 +143,12 @@ text2   .text "you have seen a commodore 16 with nothing added... "
         .text "code, graphics and music in eight kilobytes... "
         .text "again...   "
         .byte 0
+; Obsidian's reflection fades: two colours for every row, from the bottom up
+F16     .byte $16,0,0,0,$06,$06,$06,$06, $12,0,0,0,$02,$02,$02,$02
+F17     .byte $46,0,$06,$06,$26,$26,$26,$26, $48,0,$02,$02,$28,$28,$28,$28
         .here
 txtend
-        .cerror txtend-txtsrc>$c0,"texts too long"
+        .cerror txtend-txtsrc>$c4,"texts too long"
         .cerror *>ORG+$100
 * = ORG+$100
 ; ---- once only; overwritten by the first picture ---------------------------

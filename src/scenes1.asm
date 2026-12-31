@@ -226,10 +226,10 @@ k_melt  pha
         sta $ff19
         lda u3
         sta $ff15
-        ldy #4
+        ldy #3
         ldx #0
--       cpy $ff1d
-        bne -
+-       cpy $ff1d               ; (not "bne": a line missed is a frame lost)
+        bcs -
         nop
         nop
         nop
@@ -237,7 +237,7 @@ k_melt  pha
         sta $ff07
         inx
         iny
-        cpy #204
+        cpy #203
         bne -
         lda #$08
         sta $ff07
