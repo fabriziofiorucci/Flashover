@@ -216,8 +216,6 @@ _nx     dec cnt
 mbor    .byte $0e,$0e,$0b,$02,$02,$02,$02,$00
 mbg     .byte $71,$71,$61,$00,$00,$00,$00,$00
 mamp    .byte 8,9,11,15,15,15,15,15
-membr   .byte 0,$42,$42,$42,$42,$42,$42,$52,$52,$52,$58,$58,$58,$58,$68,$68,$67
-        .byte $67,$77,$77,$77,$71,$71,$71,$71
 
 k_melt  pha
         txa
@@ -399,8 +397,8 @@ _e      ldy cnt
         clc
         adc t
         clc
-        adc #104
-        sta t3                  ; step through the picture, 1/128 lines
+        adc #168                ; (never taller than what is left below)
+        sta t3                  ; step through the picture, 1/256 lines
         lda time
         clc
         adc #64
@@ -412,7 +410,7 @@ _e      ldy cnt
         cmp #$80
         ror a
         clc
-        adc #34                 ; top
+        adc #28                 ; top
         tax
         pha
         jsr _none               ; nothing above it
@@ -468,23 +466,17 @@ _nonx   ldy #5                  ; a line that is empty in the picture
         cpx t2
         bpl -
         rts
-barsp   .byte 1,2,3,4,5,3
-barph   .byte 0,13,29,47,66,91
-barcl   .byte $02,$08,$07,$0a,$02,$09
-barsh   .byte $00,$00,$10,$10,$20,$10,$20,$30,$40,$30,$40,$50,$60,$50,$60,$70
-        .byte $70,$60,$50,$60,$50,$40,$30,$40,$30,$20,$10,$20,$10,$10,$00,$00,$ff
-
 k_erup  pha
         txa
         pha
         tya
         pha
-        jsr ksync
-        ldx #0
-        lda TC,x
-        ldy TCB,x
-k_el    sta $ff15               ; right-hand blank of the line above
-        sta $ff19
+        jsr ksync               ; (X is 0 now)
+        lda TC,x                ; nine cycles, to the dot: one less or more
+        ldy #$1c                ; and the bars break at the edge
+        bit t
+k_el    sta $ff19               ; right-hand blank of the line above; the
+        sta $ff15               ; border first, it is seen first
         sty $ff13
         lda TF,x
         sta $ff1f
@@ -496,8 +488,8 @@ k_el    sta $ff15               ; right-hand blank of the line above
         jsr dly12
         nop
         bit t
-        sta $ff15
         sta $ff19
+        sta $ff15
         sty $ff07
         lda TF,x
         sta $ff1f
@@ -609,14 +601,21 @@ _nf     dex
         bne _p
         lda #$18
         jsr mksway
-        jsr f_twis
+        ldx #100                ; fill the column before it is seen
+-       txa
+        pha
+        jsr f_twu
+        pla
+        tax
+        dex
+        bne -
         jsr show
         lda #<k_twis
         ldx #>k_twis
         ldy #KLINE
         jmp setkern
 ; shades as four 2-bit pixels, turned by one pixel after each
-twsh    .byte $55,$55,$55,$65,$66,$66,$aa,$aa
+twsh    .byte $55,$55,$55,$66,$66,$66,$aa,$aa
 ; colour A (its low pair, repeated) at pixel Y of picture cnt
 twplot  and #3
         sta t5
@@ -673,6 +672,7 @@ f_twis  jsr vs
         sta screen,x
         dex
         bpl -
+f_twu
 +       inc time
         ldx time
         lda sine,x              ; how tight, and how far it has turned
@@ -744,7 +744,7 @@ _l      lda t2
         lda twlum,x
         clc
         adc #$20
-        ora twcol+1,y
+        ora twcol,y
         sta TD+99
         lda time
         asl a

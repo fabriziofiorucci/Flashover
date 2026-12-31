@@ -121,8 +121,9 @@ u7      .byte ?
 u8      .byte ?
 loops   .byte ?
 tb      .fill 16
+fsx     .byte ?                 ; X, kept by flik
+ZTAB
         .endv
-        .cerror *>$ff
 
 wline   .macro
 -       lda $ff1d
@@ -153,6 +154,11 @@ start   sei
         lda #0
 -       sta 0,x
         inx
+        bne -
+        ldx #ztend-ztsrc
+-       lda ztsrc-1,x
+        sta ZTAB-1,x
+        dex
         bne -
         ldx #txtend-txtsrc
 -       lda txtsrc-1,x
@@ -244,6 +250,21 @@ start   sei
 quart   .char 0,2,3,5,6,8,9,11,12,14,15,17,18,20,21,23,24,25,27,28,30,31,32,34
         .char 35,36,38,39,40,41,42,43,45,46,47,48,49,50,51,52,52,53,54,55,56
         .char 56,57,58,58,59,59,60,60,61,61,61,62,62,62,63,63,63,63,63
+; small tables of some scenes; they live in the zero page
+ztsrc   .logical ZTAB
+barsp   .byte 1,2,3,4,5,3
+barph   .byte 0,13,29,47,66,91
+barcl   .byte $02,$08,$07,$0a,$02,$09
+barsh   .byte $00,$00,$10,$10,$20,$10,$20,$30,$40,$30,$40,$50,$60,$50,$60,$70
+        .byte $70,$60,$50,$60,$50,$40,$30,$40,$30,$20,$10,$20,$10,$10,$00,$00,$ff
+membr   .byte 0,$42,$42,$42,$42,$42,$42,$52,$52,$52,$58,$58,$58,$58,$68,$68,$67
+        .byte $67,$77,$77,$77,$71,$71,$71,$71
+vchr    .byte $77,$ff,$dd,$ff,$77,$ff,$dd,$ff, $aa,$55,$aa,$55,$aa,$55,$aa,$55
+        .byte $88,$00,$22,$00,$88,$00,$22,$00
+        .byte 0,0,0,0,0,0,0,0     ; the deepest: nothing
+        .cerror *>$100,"zero page full"
+        .here
+ztend
         .cerror *>$1e00,"once-only code too long"
 
 * = $1e00
@@ -262,6 +283,11 @@ main    cli
         sta time2
         sta u0
         sta u1
+        tay
+-       lda sqt,y               ; Ember wave borrows the second copy
+        sta sqt+$100,y
+        iny
+        bne -
         lda inil,x
         sta p
         lda inih,x
@@ -467,23 +493,24 @@ flik    pha
         sta $ff06
         lda $ff09
         sta $ff09
-        lda $ff0b
--       cmp $ff1d
+        stx fsx
+        ldx $ff0b
+        lda #$08
+-       cpx $ff1d
         bcs -
-        adc #7+1                ; (carry is clear)
-        cmp #200
-        bcs +
+        sta $ff14               ; colours are in: back to the real screen
+        txa                     ; The TED fetches characters on the next line,
+        ldx fsx                 ; the same ones again.  To prevent that $ff06
+        adc #7+1                ; would have to change within two cycles, and
+        cmp #200                ; a real TED does not always play along.
+        bcs +                   ; (carry is clear above)
         sta $ff0b
         lda #$1b
-        sta $ff06
-        lda #$08
-        sta $ff14
+_w      sta $ff06
         pla
         rti
 +       lda #$1b
         sta $ff06
-        lda #$08
-        sta $ff14
         lda #<botirq
         sta $fffe
         lda #>botirq
@@ -497,11 +524,13 @@ flik    pha
 fliset  jsr blackout
         lda #$88
         sta $ff07
-        ldx #0                  ; one solid character
-        lda #$ff
+        ldx #0                  ; character 0 is solid, and so are the others,
+        lda #$ff                ; in case the TED picks a wrong one
 -       sta CSB,x
+        sta CSB+$100,x
+        sta CSB+$200,x
+        sta CSB+$300,x
         inx
-        cpx #8
         bne -
         lda #$18
         sta s13

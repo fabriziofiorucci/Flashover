@@ -258,6 +258,7 @@ p40     lda p
         inc p+1
 +       rts
 spcol   .byte $42,$52,$58,$58,$68,$67,$71,$71,$71,$71,$67,$68,$58,$58,$52,$42
+        .byte $32,$22           ; (the edge of the last scroller)
 
 f_spar  lda bar
         cmp #6                  ; two more of them, the same characters
@@ -269,10 +270,10 @@ f_spar  lda bar
         sta q
         lda #>(screen+6*40)
         sta q+1
-        ldx #28
+        ldx #26                 ; (the outer two columns of a window are empty)
         lda #$5e
         jsr window
-        ldx #-4
+        ldx #-2
         lda #$52
         jsr window
 +       lda frames
@@ -954,6 +955,8 @@ k_obsi  pha
         ldy #107
 -       cpy $ff1d
         bne -
+        lda #6                  ; so that the next line is line 7
+        sta $ff1f
         ldx u3
         lda obm1,x
         sta $ff16
@@ -1240,9 +1243,8 @@ _x      jmp kend
 ; The letters are holes in a black screen, and the colour behind them changes
 ; on every line.  32 columns, each at its own height, redrawn for every
 ; picture.
-SRC     = $0700                 ; 16 columns of 16 bytes
-SRC2    = $1700                 ; and 16 more
-FT      = $0200                 ; colours
+; The letters wait in four pages of eight columns, 32 bytes each.
+FT      = $1608                 ; colours, 248 lines
 REM     = $06e0                 ; height of the columns, the odd lines
 i_embe  jsr blackout
         jsr clrwork
@@ -1253,10 +1255,11 @@ i_embe  jsr blackout
         jsr _solid
         lda #>CSB
         jsr _solid
-        lda #>SRC
+        ldy #3
+-       lda srcpg,y
         jsr _sol1
-        lda #>SRC2
-        jsr _sol1
+        dey
+        bpl -
         lda #0
         jsr fillcol
         sta txa_
@@ -1266,6 +1269,11 @@ i_embe  jsr blackout
         jsr fillscr
         ldx #0                  ; colours
 -       txa
+        and #1                  ; every other line is a step ahead: softer
+        asl a
+        asl a
+        stx t
+        adc t
         lsr a
         lsr a
         and #15
@@ -1273,6 +1281,7 @@ i_embe  jsr blackout
         lda pal1+8,y            ; (without its darkest colours)
         sta FT,x
         inx
+        cpx #248
         bne -
         ldx #0                  ; the columns hang on a big wave
         stx t3
@@ -1282,9 +1291,10 @@ _c      txa                     ; column*6
         adc cnt
         asl a
         tay
-        lda sine,y              ; 0..63 lines
+        lda sine,y              ; 0..31 lines
         clc
         adc #64
+        lsr a
         lsr a
         pha
         and #7
@@ -1294,7 +1304,7 @@ _c      txa                     ; column*6
         lsr a
         and #$fe
         clc
-        adc #12
+        adc #16
         tax                     ; half row
         jsr hrow
         iny                     ; screen, not colours; 4 columns in
@@ -1325,15 +1335,18 @@ _c      txa                     ; column*6
         jsr show
         lda #<k_embe
         ldx #>k_embe
-        ldy #3
+        ldy #KE-1
         jsr setkern
         lda #2
         sta klih
         rts
+srcpg   .byte $02,$05,$07,$17
 _sol1   ldx #1
         bne +
 _solid  ldx #6
 +       sta p+1
+        tya
+        pha
         ldy #0
         sty p
         lda #$ff
@@ -1343,6 +1356,8 @@ _solid  ldx #6
         inc p+1
         dex
         bne -
+        pla
+        tay
         rts
 
 f_embe  lda u1                  ; half a character further
@@ -1379,13 +1394,12 @@ _i      sty t
         ldy t3
         lda BC,y
         iny
-        iny
         sty t3
         eor #$ff
         ldy t
         sta (q),y
         iny
-        cpy #16
+        cpy #32
         bne _i
         lda u0
         adc #0                  ; (carry is set)
@@ -1433,21 +1447,14 @@ _c      clc                     ; source
         clc
         adc p
         sta _s1+1
-        sta _s2+1
         lda p+1
         adc #0
         sta _s1+2
-        sta _s2+2
-        ldx #0
-        ldy #0
-_ld     lda $ffff,x
+        ldy #31
+_ld     lda $ffff,y
 _s1     sta $ffff,y
-        iny
-_s2     sta $ffff,y
-        iny
-        inx
-        cpx #16
-        bne _ld
+        dey
+        bpl _ld
         ldx #6                  ; wipe what is left above and below
         ldy t
 -       dey
@@ -1480,16 +1487,23 @@ _s2     sta $ffff,y
         bne _c
         jmp swap
 ; source column A -> A/X
-_src    ldx #>SRC
-        cmp #16
-        bcc +
-        ldx #>SRC2
-+       asl a
+_src    pha
+        lsr a
+        lsr a
+        lsr a
+        tax
+        lda srcpg,x
+        tax
+        pla
+        asl a
+        asl a
         asl a
         asl a
         asl a
         rts
 
+KE      = 66                    ; only the lines with letters on them: the
+;                                 waiting costs most of the time
 k_embe  pha
         txa
         pha
@@ -1505,15 +1519,16 @@ k_embe  pha
         sta $ff07
         lda frames
         asl a
+        and #63
         tax
-        ldy #4
+        ldy #KE
 _l      lda FT,x
 -       cpy $ff1d
         bne -
         sta $ff15
         inx
         iny
-        cpy #204
+        cpy #KE+74
         bne _l
         lda #0
         sta $ff15

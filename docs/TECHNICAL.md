@@ -18,11 +18,11 @@ returns to BASIC.
 bytes and the packed demo. The unpacker runs in the tape buffer. It first moves
 the packed data to the top of memory, then unpacks upwards from `$1b00`, over the
 data it has already read. The format is a byte-aligned LZ with an optimal parse,
-written by `tools/pack.py`: 9458 bytes become 7999.
+written by `tools/pack.py`: 9393 bytes become 8056.
 
 | Address | Use |
 |---|---|
-| `$0002-$00ff` | variables, some of them rewritten code pointers |
+| `$0002-$00ff` | variables, and small tables of some scenes at the top |
 | `$0100-$01ff` | the two texts at the bottom, the stack at the top |
 | `$0200-$02ff` | tables of the current scene |
 | `$0300-$03ff` | sine, 256 steps, 63 high |
@@ -91,6 +91,16 @@ eight lines does this in the middle of each character row and switches between
 two colour maps, at `$0800` and `$1000`. Every character is then two blocks
 high, each with its own colour.
 
+The delicate part is the way back. After a colour fetch the TED also wants to
+fetch characters on the next line. The first version put the scroll value back in
+between, which has to happen within about two cycles. When it came too late, the
+TED took its characters from `$1400`, where the tables are. A real C16 showed
+black pieces in the plasma, and this is the likely reason. Now the interrupt
+points `$ff14` back at the screen as soon as the colours are in, and lets the TED
+fetch the same characters once more. That costs 43 cycles per row, and no write
+has to hit a narrow window any more. As a second safety, `fliset` makes
+characters 0-127 solid blocks, so in Magma even a wrong one would look right.
+
 - **Magma** is 50 pairs of `lda palette+n,y / sta block,x` per column, with `n`
   rewritten for every picture.
 - **Wildfire** gives each block the colour of one below it, a step cooler or not.
@@ -116,7 +126,10 @@ high, each with its own colour.
 The screen is black characters with letter-shaped holes. A kernel changes the
 background colour on every line, and it shows through the holes. The letters
 come from the ROM character set, enlarged four times with the Scale2x rule, which
-rounds the corners. Each of the 32 columns is drawn at its own height.
+rounds the corners. Each of the 32 columns is drawn at its own height. Waiting for
+the beam costs most of the time, so the kernel covers only the 74 lines that can
+hold letters. The source columns fill four pages, one of them the second copy of
+the squares, which is restored before the next scene.
 
 ## Music
 
@@ -138,13 +151,13 @@ the interrupts behind them, always run at 50.
 |---|---|---|
 | Meltdown | 8 | 50 |
 | Eruption | 12 | 50 |
-| Magma | 12 | 37 |
+| Magma | 12 | 35 |
 | Sparks | 10 | 25 |
 | Obsidian | 16 | 15 |
-| Ember wave | 12 | 15 |
+| Ember wave | 12 | 22 |
 | Twister | 8 | 50 |
-| The vent | 12 | 40 |
-| Wildfire | 8 | 26 |
+| The vent | 12 | 38 |
+| Wildfire | 8 | 25 |
 | Curtain | 8 | 50 |
 | Afterglow | 12 | 17 |
 
