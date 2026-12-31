@@ -43,7 +43,7 @@ file is 8 KB.
 
 - **Real C16, C116 or Plus/4 (PAL):** play the `.tap` through a tape adapter, or
   write it to a cassette. Type `LOAD`, press play, and then `RUN`. The tape is
-  4 minutes 45 seconds long.
+  4 minutes 47 seconds long.
 
 There is nothing to control. Reset the machine to leave.
 
@@ -86,9 +86,8 @@ media/     one screenshot per scene, a preview and the full video
 ## Tested on
 
 VICE 3.7.1, PAL: from start to loop as a 16 KB C16 and as a Plus/4, and the tape
-image on the 16 KB C16.
-
-Tested on a real Commodore 16.
+image on the 16 KB C16. Earlier versions ran on a real C16; this one, which fixes
+the torn reflection seen there, has not been tried on real hardware yet.
 
 PAL only. The raster code counts PAL lines, so it will not work on an NTSC
 machine.

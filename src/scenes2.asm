@@ -329,7 +329,7 @@ VTAB    = $1400                 ; 25 half rows of 40: depth*16+angle
 WLA     = $1900                 ; the wall, twice
 WLB     = $1b00                 ; the same seen in the mirror
 i_vent  jsr fliset
-        ldx #23                 ; three thinner characters for the dark
+        ldx #31                 ; four thinner characters for the dark
 -       lda vchr,x
         sta CSB+8,x
         dex
@@ -556,8 +556,6 @@ q15     lda q
         inc q+1
 +       rts
 vdark   .byte 0,0,0,0,0,1,1,1,2,2,2,3,3,3,4,4
-vchr    .byte $77,$ff,$dd,$ff,$77,$ff,$dd,$ff, $aa,$55,$aa,$55,$aa,$55,$aa,$55
-        .byte $88,$00,$22,$00,$88,$00,$22,$00
 vcode   ldy $ffff,x
         lda WLA,y
         sta $ffff,x
