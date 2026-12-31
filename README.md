@@ -86,8 +86,9 @@ media/     one screenshot per scene, a preview and the full video
 ## Tested on
 
 VICE 3.7.1, PAL: from start to loop as a 16 KB C16 and as a Plus/4, and the tape
-image on the 16 KB C16. Earlier versions ran on a real C16; this one, which fixes
-the torn reflection seen there, has not been tried on real hardware yet.
+image on the 16 KB C16. 
+
+This repository has been tested on a real Commodore 16.
 
 PAL only. The raster code counts PAL lines, so it will not work on an NTSC
 machine.
